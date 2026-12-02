@@ -239,3 +239,53 @@ def test_분산이_0이면_t를_내지_않는다():
     """stdev([0.1,0.1,0.1])은 0이 아니라 1.7e-17이다 (2026-09-28)."""
     rows = [_scored(d, "005930", 0.1) for d in (7, 14, 21)]
     assert overlap_corrected(rows, 5)["t"] is None
+
+
+# ---- --detail 표시 (2026-12-02) ----
+#
+# 이 뷰는 **한 번도 뜬 적이 없었다.** hold에서 `directional`이 None인데 곱셈을 했다.
+# 베이스라인 hold 비율이 47%라 사실상 항상 터지는 상태였는데, 아무도 안 불러서
+# 두 달 반을 몰랐다. 채점 숫자 자체는 멀쩡했다 — 표시 경로만 죽어 있었다.
+
+def _h(**kw):
+    from src.eval.scoring import HorizonScore
+    base = {"trading_days": 5, "status": "scored"}
+    return HorizonScore(**{**base, **kw})
+
+
+def test_hold은_초과수익을_그대로_보여준다():
+    """방향이 없으니 적중/빗나감이 없다. 지수 대비 값을 그냥 보여준다."""
+    import sys
+    sys.path.insert(0, "scripts")
+    from score_signals import format_horizon
+
+    out = format_horizon(_h(excess=0.058, directional=None, hit=None))
+    assert "+5.80%" in out and "hold" in out
+    assert "적중" not in out and "빗나감" not in out
+
+
+def test_방향이_있으면_적중_판정을_붙인다():
+    import sys
+    sys.path.insert(0, "scripts")
+    from score_signals import format_horizon
+
+    assert "적중" in format_horizon(_h(excess=0.01, directional=0.01, hit=True))
+    assert "빗나감" in format_horizon(_h(excess=-0.01, directional=-0.01, hit=False))
+
+
+def test_채점_안_된_구간은_상태만_보여준다():
+    import sys
+    sys.path.insert(0, "scripts")
+    from score_signals import format_horizon
+
+    assert "pending" in format_horizon(_h(status="pending"))
+    assert format_horizon(None).strip() == "-"
+
+
+def test_값이_없어도_터지지_않는다():
+    """`excess`까지 None인 경우. **곱셈 전에 걸러야 한다** — 이게 원래 버그다."""
+    import sys
+    sys.path.insert(0, "scripts")
+    from score_signals import format_horizon
+
+    assert "—" in format_horizon(_h(excess=None, directional=None, hit=None))

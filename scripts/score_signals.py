@@ -85,6 +85,25 @@ def lateness_line(rows) -> str:
             f"24h 초과 {over24}건({over24/len(hours)*100:.1f}%)")
 
 
+def format_horizon(h) -> str:
+    """`--detail` 한 칸. **hold를 특별히 다뤄야 한다.**
+
+    hold는 방향이 없어 `directional`도 `hit`도 `None`이다. 그대로 곱하면 터진다 —
+    베이스라인 hold 비율이 47%라 **이 뷰는 2026-12-02까지 한 번도 뜬 적이 없었다.**
+    hold는 지수 대비 초과수익(`excess`)을 그냥 보여준다. 0 근처면 옳았던 것이고,
+    크게 벌어졌으면 기회를 놓쳤거나 피한 것이다 — 적중/빗나감으로 뭉뚱그리지 않는다.
+    """
+    if h is None or h.status != "scored":
+        return f"{h.status if h else '-':>10s}"
+    if h.directional is None:
+        value, tag = h.excess, "  hold"
+    else:
+        value, tag = h.directional, ("  적중" if h.hit else "  빗나감")
+    if value is None:
+        return f"{'—':>7s}{tag}"
+    return f"{value*100:+6.2f}%{tag}"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="시그널 채점")
     ap.add_argument("--market", choices=("KR", "US"), action="append")
@@ -118,13 +137,9 @@ def main() -> int:
         if args.detail:
             for s in scored:
                 h5, h20 = s.horizons.get(5), s.horizons.get(20)
-                def fmt(h):
-                    if h is None or h.status != "scored":
-                        return f"{h.status if h else '-':>10s}"
-                    return (f"{h.directional*100:+6.2f}%"
-                            f"{'  적중' if h.hit else ('  빗나감' if h.hit is False else '  hold')}")
                 print(f"  {s.symbol:<8s} {s.direction:<5s} 확신도 {s.confidence:.2f}  "
-                      f"기준 {s.base_date}  5일 {fmt(h5)}   20일 {fmt(h20)}")
+                      f"기준 {s.base_date}  5일 {format_horizon(h5)}   "
+                      f"20일 {format_horizon(h20)}")
 
         for n in HORIZONS:
             sm = summarize(scored, n)
